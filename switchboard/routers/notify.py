@@ -5,7 +5,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 
 from .. import config
-from ..transports import signal, telegram, whatsapp
+from ..transports import signal, telegram, viber, whatsapp
 
 router = APIRouter(prefix="/notify")
 
@@ -24,7 +24,7 @@ class NotifyRequest(BaseModel):
 @router.post("", dependencies=[Depends(_require_api_key)])
 async def notify(
     body: NotifyRequest,
-    transport: Literal["signal", "telegram", "whatsapp"] = "signal",
+    transport: Literal["signal", "telegram", "viber", "whatsapp"] = "signal",
 ):
     if transport == "telegram":
         chat_id = config.NOTIFY_TELEGRAM_CHAT_ID
@@ -39,6 +39,13 @@ async def notify(
             raise HTTPException(status_code=424, detail="NOTIFY_WHATSAPP_NUMBER not configured")
         await whatsapp.send(number, body.message)
         return {"status": "ok", "recipient": number, "transport": "whatsapp"}
+
+    if transport == "viber":
+        user_id = config.NOTIFY_VIBER_USER_ID
+        if not user_id:
+            raise HTTPException(status_code=424, detail="NOTIFY_VIBER_USER_ID not configured")
+        await viber.send(user_id, body.message)
+        return {"status": "ok", "recipient": user_id, "transport": "viber"}
 
     recipient = config.NOTIFY_SIGNAL_GROUP_ID or config.NOTIFY_SIGNAL_PHONE
     if not recipient:

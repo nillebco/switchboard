@@ -1,11 +1,12 @@
 # switchboard
 
-A lightweight, transport-agnostic messaging hub. It receives incoming messages from Signal, WhatsApp, and Telegram, normalises them into a common event format, and publishes them to a Redis Stream. Agents subscribe to the stream and reply via the REST API — no transport knowledge required.
+A lightweight, transport-agnostic messaging hub. It receives incoming messages from Signal, WhatsApp, Telegram, and Viber, normalises them into a common event format, and publishes them to a Redis Stream. Agents subscribe to the stream and reply via the REST API — no transport knowledge required.
 
 ```
 [Signal]     ─┐
 [WhatsApp]   ─┤→ switchboard → Redis Stream "switchboard:incoming"
-[Telegram]   ─┘       ↑
+[Telegram]   ─┤       ↑
+[Viber]      ─┘
                   POST /api/v1/send  ← agents reply here
 ```
 
@@ -16,23 +17,24 @@ A lightweight, transport-agnostic messaging hub. It receives incoming messages f
 | Signal | WebSocket via [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) | `POST /v2/send` |
 | WhatsApp | Webhook from [wuzapi](https://github.com/asternic/wuzapi) | `POST /chat/send/text` |
 | Telegram | Long-polling via pyTelegramBotAPI | `sendMessage` |
+| Viber | Bot webhook from Viber REST API | `send_message` text messages |
 
 ## API
 
 All endpoints require `X-API-Key` header.
 
 ```
-POST /api/v1/send?transport=signal|whatsapp|telegram
+POST /api/v1/send?transport=signal|whatsapp|telegram|viber
      Body: {"recipient": "<id>", "message": "<text>"}
 
-POST /api/v1/notify?transport=signal|whatsapp|telegram
+POST /api/v1/notify?transport=signal|whatsapp|telegram|viber
      Body: {"message": "<text>"}
      Sends to the configured owner/notify target (no recipient needed)
 
 GET  /api/v1/send/groups?transport=signal|whatsapp
      Lists groups the bot is a member of
 
-GET  /api/v1/messages?transport=signal|whatsapp|telegram&limit=10
+GET  /api/v1/messages?transport=signal|whatsapp|telegram|viber&limit=10
      Lists recent incoming messages from Redis. Optional filters: sender,
      group, query, include_raw.
 ```
@@ -41,6 +43,8 @@ Recipient formats:
 - **Signal**: phone number (`+33612345678`) or group ID (`group.XXX…=`)
 - **WhatsApp**: phone number or JID (`120363…@g.us` for groups)
 - **Telegram**: chat ID (integer as string)
+- **Viber**: Viber user ID from a webhook callback (`sender.id` / `user.id`);
+  Viber cannot send by phone number through the Bot API.
 
 ## Queue
 
@@ -115,6 +119,10 @@ Key variables:
 |---|---|
 | `SIGNAL_PHONE_NUMBER` | Phone number registered in signal-cli (E.164) |
 | `TELEGRAM_TOKEN` | Bot token from @BotFather |
+| `VIBER_AUTH_TOKEN` | Viber bot authentication token |
+| `VIBER_SENDER_NAME` | Display sender name for Viber messages (default: `Switchboard`) |
+| `VIBER_SENDER_AVATAR` | Optional HTTPS avatar URL for Viber messages |
+| `VIBER_WEBHOOK_URL` | Public HTTPS Viber webhook URL, e.g. `https://example.com/api/v1/webhooks/viber` |
 | `WUZAPI_TOKEN` | wuzapi user token |
 | `WUZAPI_ADMIN_TOKEN` | wuzapi admin token |
 | `WUZAPI_GLOBAL_ENCRYPTION_KEY` | wuzapi encryption key |
@@ -125,6 +133,7 @@ Key variables:
 | `NOTIFY_SIGNAL_PHONE` | Fallback Signal phone for `/notify` |
 | `NOTIFY_WHATSAPP_NUMBER` | WhatsApp number for `/notify` |
 | `NOTIFY_TELEGRAM_CHAT_ID` | Telegram chat ID for `/notify` |
+| `NOTIFY_VIBER_USER_ID` | Viber user ID for `/notify` |
 
 ### 2. Run
 
@@ -145,6 +154,15 @@ docker-compose network. Override `WUZAPI_WEBHOOK_URL` if wuzapi runs elsewhere.
 ### Signal & Telegram
 
 Switchboard connects automatically on startup — Signal via WebSocket to signal-cli, Telegram via long-polling.
+
+### Viber webhook
+
+Viber automation is available through the Viber Bot REST API. New bots require
+commercial approval from Rakuten Viber, and outbound messages can only target
+users who subscribed to the bot. Store user IDs from incoming webhooks; Viber
+does not provide an API to list all subscriber IDs. `VIBER_WEBHOOK_URL` must be
+a public HTTPS URL with a trusted certificate because Viber rejects self-signed
+webhook endpoints.
 
 ## Architecture notes
 

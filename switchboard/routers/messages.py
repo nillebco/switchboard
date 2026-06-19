@@ -25,10 +25,10 @@ async def list_recent_messages(
 ):
     if limit <= 0 or limit > 50:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 50")
-    if transport and transport not in {"signal", "telegram", "whatsapp"}:
+    if transport and transport not in {"signal", "telegram", "viber", "whatsapp"}:
         raise HTTPException(
             status_code=400,
-            detail="transport must be signal, telegram, or whatsapp",
+            detail="transport must be signal, telegram, viber, or whatsapp",
         )
 
     redis = aioredis.from_url(config.REDIS_URL, decode_responses=False)
