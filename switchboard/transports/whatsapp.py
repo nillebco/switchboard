@@ -272,6 +272,22 @@ def normalize_webhook(body: dict) -> IncomingMessage | None:
 
     chat = info.get("Chat", "")
     group_id = chat if chat.endswith("@g.us") else None
+    sender_name = _first_text(
+        info.get("PushName"),
+        info.get("SenderName"),
+        info.get("VerifiedName"),
+        info.get("BusinessName"),
+        (event.get("Contact") or {}).get("PushName")
+        if isinstance(event.get("Contact"), dict)
+        else None,
+    )
+    group_name = _first_text(
+        info.get("ChatName"),
+        info.get("GroupName"),
+        (event.get("Chat") or {}).get("Name")
+        if isinstance(event.get("Chat"), dict)
+        else None,
+    )
 
     text = (
         message.get("conversation")
@@ -291,8 +307,17 @@ def normalize_webhook(body: dict) -> IncomingMessage | None:
         message_id=info.get("ID", str(int(time.time()))),
         timestamp=_parse_timestamp(info.get("Timestamp")),
         group_id=group_id,
+        sender_name=sender_name,
+        group_name=group_name,
         raw=body,
     )
+
+
+def _first_text(*values) -> str:
+    for value in values:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
 
 
 def _parse_timestamp(value) -> int:

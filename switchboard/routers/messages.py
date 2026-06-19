@@ -1,4 +1,5 @@
 from urllib.parse import quote
+import logging
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,9 +8,10 @@ from fastapi.responses import Response
 from .auth import require_api_key
 from .. import config
 from ..queue import IncomingMessage
-from ..transports import whatsapp
+from ..transports import signal, whatsapp
 
 router = APIRouter(prefix="/messages", dependencies=[Depends(require_api_key)])
+logger = logging.getLogger(__name__)
 
 
 @router.get("")
@@ -35,10 +37,16 @@ async def list_recent_messages(
     finally:
         await redis.aclose()
 
+    loaded_messages = [
+        (_decode_stream_id(stream_id), IncomingMessage.from_redis_fields(fields))
+        for stream_id, fields in rows
+    ]
+    identity_maps = await _load_identity_maps(loaded_messages)
+
     matched_count = 0
     messages = []
-    for stream_id, fields in rows:
-        message = IncomingMessage.from_redis_fields(fields)
+    for stream_id, message in loaded_messages:
+        _enrich_message_identity(message, identity_maps)
         if transport and message.transport != transport:
             continue
         if sender and not _matches_text(
@@ -60,9 +68,7 @@ async def list_recent_messages(
 
         matched_count += 1
         if len(messages) < limit:
-            messages.append(
-                _message_summary(_decode_stream_id(stream_id), message, include_raw)
-            )
+            messages.append(_message_summary(stream_id, message, include_raw))
 
     return {"matched": matched_count, "messages": messages}
 
@@ -115,6 +121,8 @@ def _message_summary(
         "sender": message.sender,
         "sender_name": message.sender_name,
         "recipient": message.recipient,
+        "reply_transport": message.transport,
+        "reply_recipient": message.group_id or message.sender,
         "text": message.text,
         "timestamp": message.timestamp,
         "group_id": message.group_id,
@@ -128,6 +136,83 @@ def _message_summary(
 def _matches_text(needle: str, *values: str) -> bool:
     normalized_needle = needle.casefold()
     return any(normalized_needle in value.casefold() for value in values if value)
+
+
+async def _load_identity_maps(
+    messages: list[tuple[str, IncomingMessage]],
+) -> dict[str, dict[str, str]]:
+    maps: dict[str, dict[str, str]] = {}
+    needs_signal_contacts = any(
+        message.transport == "signal" and not message.sender_name
+        for _stream_id, message in messages
+    )
+    needs_whatsapp_contacts = any(
+        message.transport == "whatsapp" and not message.sender_name
+        for _stream_id, message in messages
+    )
+    needs_whatsapp_groups = any(
+        message.transport == "whatsapp" and message.group_id and not message.group_name
+        for _stream_id, message in messages
+    )
+
+    if needs_signal_contacts:
+        try:
+            maps["signal_contacts"] = _identity_map(await signal.list_contacts())
+        except Exception:
+            logger.warning("Could not resolve Signal contact names", exc_info=True)
+
+    if needs_whatsapp_contacts:
+        try:
+            maps["whatsapp_contacts"] = _identity_map(await whatsapp.list_contacts())
+        except Exception:
+            logger.warning("Could not resolve WhatsApp contact names", exc_info=True)
+    if needs_whatsapp_groups:
+        try:
+            maps["whatsapp_groups"] = _identity_map(await whatsapp.list_groups())
+        except Exception:
+            logger.warning("Could not resolve WhatsApp group names", exc_info=True)
+
+    return maps
+
+
+def _identity_map(items: list[dict]) -> dict[str, str]:
+    resolved = {}
+    for item in items:
+        name = item.get("name") or item.get("FullName") or item.get("PushName") or ""
+        if not isinstance(name, str) or not name.strip():
+            continue
+        for key in _identity_keys(item.get("id") or item.get("number") or ""):
+            resolved[key] = name.strip()
+    return resolved
+
+
+def _identity_keys(value: object) -> set[str]:
+    if not isinstance(value, str) or not value.strip():
+        return set()
+    identifier = value.strip()
+    keys = {identifier}
+    bare = identifier.split("@", 1)[0].split(":", 1)[0].lstrip("+")
+    if bare:
+        keys.update({bare, f"+{bare}", f"{bare}@s.whatsapp.net"})
+    return keys
+
+
+def _enrich_message_identity(
+    message: IncomingMessage, identity_maps: dict[str, dict[str, str]]
+) -> None:
+    if not message.sender_name:
+        sender_map = identity_maps.get(f"{message.transport}_contacts", {})
+        for key in _identity_keys(message.sender):
+            if key in sender_map:
+                message.sender_name = sender_map[key]
+                break
+
+    if message.group_id and not message.group_name:
+        group_map = identity_maps.get(f"{message.transport}_groups", {})
+        for key in _identity_keys(message.group_id):
+            if key in group_map:
+                message.group_name = group_map[key]
+                break
 
 
 def _decode_stream_id(stream_id) -> str:

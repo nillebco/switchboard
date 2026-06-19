@@ -33,17 +33,21 @@ class IncomingMessage:
 
     @classmethod
     def from_redis_fields(cls, fields: dict) -> "IncomingMessage":
+        def field(name: str, default: str = "") -> str:
+            value = fields.get(name.encode(), default.encode())
+            return value.decode()
+
         return cls(
-            transport=fields[b"transport"].decode(),
-            sender=fields[b"sender"].decode(),
-            sender_name=fields[b"sender_name"].decode(),
-            recipient=fields[b"recipient"].decode(),
-            text=fields[b"text"].decode() or None,
-            message_id=fields[b"message_id"].decode(),
-            timestamp=_parse_timestamp(fields[b"timestamp"].decode()),
-            group_id=fields[b"group_id"].decode() or None,
-            group_name=fields[b"group_name"].decode(),
-            raw=json.loads(fields[b"raw"].decode()),
+            transport=field("transport"),
+            sender=field("sender"),
+            sender_name=field("sender_name"),
+            recipient=field("recipient"),
+            text=field("text") or None,
+            message_id=field("message_id"),
+            timestamp=_parse_timestamp(field("timestamp")),
+            group_id=field("group_id") or None,
+            group_name=field("group_name"),
+            raw=json.loads(field("raw", "{}")),
         )
 
 

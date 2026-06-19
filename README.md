@@ -53,13 +53,20 @@ Incoming messages are published to the Redis Stream `switchboard:incoming`.
 class IncomingMessage:
     transport: str        # "signal" | "whatsapp" | "telegram"
     sender: str           # phone number or user ID of the human sender
+    sender_name: str      # best-effort display name, empty when unresolved
     recipient: str        # bot's own identifier (number, @handle, …)
     text: str | None      # message text, None for media-only messages
     message_id: str
     timestamp: int        # Unix timestamp
     group_id: str | None  # group ID if sent in a group, else None
+    group_name: str       # best-effort group display name, empty when unresolved
     raw: dict             # original webhook/API payload
 ```
+
+`GET /api/v1/messages` keeps transport identifiers such as `sender`,
+`recipient`, `stream_id`, and `message_id` for replies and debugging. It also
+returns `sender_name`, `group_name`, `reply_transport`, and `reply_recipient` so
+clients can display human-readable conversations without losing reply targets.
 
 ### Consuming the stream (Python example)
 

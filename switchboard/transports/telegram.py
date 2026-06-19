@@ -60,15 +60,19 @@ async def start_telegram_consumer(queue: MessageQueue) -> None:
         text = message.text or message.caption or None
         source = str(message.from_user.id) if message.from_user else ""
         group_id = str(message.chat.id) if message.chat.type in ("group", "supergroup") else None
+        sender_name = _telegram_sender_name(message)
+        group_name = message.chat.title or "" if group_id else ""
 
         incoming = IncomingMessage(
             transport="telegram",
             sender=source,
+            sender_name=sender_name,
             recipient="@bot",
             text=text,
             message_id=str(message.message_id),
             timestamp=message.date or int(time.time()),
             group_id=group_id,
+            group_name=group_name,
             raw=message.json,
         )
         try:
@@ -77,3 +81,15 @@ async def start_telegram_consumer(queue: MessageQueue) -> None:
             logger.exception("Failed to publish Telegram message to queue")
 
     await bot.polling(timeout=500, request_timeout=600)
+
+
+def _telegram_sender_name(message: Message) -> str:
+    user = message.from_user
+    if not user:
+        return ""
+    name = " ".join(
+        part for part in (user.first_name, user.last_name) if isinstance(part, str) and part.strip()
+    ).strip()
+    if name:
+        return name
+    return user.username or ""
