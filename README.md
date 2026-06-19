@@ -31,6 +31,10 @@ POST /api/v1/notify?transport=signal|whatsapp|telegram
 
 GET  /api/v1/send/groups?transport=signal|whatsapp
      Lists groups the bot is a member of
+
+GET  /api/v1/messages?transport=signal|whatsapp|telegram&limit=10
+     Lists recent incoming messages from Redis. Optional filters: sender,
+     group, query, include_raw.
 ```
 
 Recipient formats:
