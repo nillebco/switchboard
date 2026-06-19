@@ -158,11 +158,25 @@ Switchboard connects automatically on startup — Signal via WebSocket to signal
 ### Viber webhook
 
 Viber automation is available through the Viber Bot REST API. New bots require
-commercial approval from Rakuten Viber, and outbound messages can only target
-users who subscribed to the bot. Store user IDs from incoming webhooks; Viber
-does not provide an API to list all subscriber IDs. `VIBER_WEBHOOK_URL` must be
-a public HTTPS URL with a trusted certificate because Viber rejects self-signed
-webhook endpoints.
+commercial approval from Rakuten Viber. `VIBER_WEBHOOK_URL` must be a public
+HTTPS URL with a trusted certificate because Viber rejects self-signed webhook
+endpoints.
+
+Viber support is bot-only. Switchboard acts as the configured Viber bot account;
+it cannot impersonate a normal Viber user, read a user's personal inbox, send
+messages as that user, or scrape the user's contacts/chats.
+
+Operational limitations:
+
+- Outbound messages can only target Viber user IDs that subscribed to the bot,
+  or the one-time welcome-message flow after `conversation_started`.
+- Viber cannot send by phone number through the Bot API. Use the `sender.id` or
+  `user.id` received in webhook callbacks.
+- Viber does not provide an API to list all subscriber IDs, contacts, or groups.
+  Store user IDs from incoming webhooks if agents need to reply later.
+- The current switchboard implementation supports Viber text send/receive only.
+  Viber media messages require public media URLs and are not wired into
+  `/api/v1/send/file`.
 
 ## Architecture notes
 
