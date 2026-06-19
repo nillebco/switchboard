@@ -247,7 +247,18 @@ async def list_groups() -> list[dict]:
     ]
 
 
-def normalize_webhook(body: dict) -> IncomingMessage | None:
+# WhatsApp message payload keys that carry no user-visible content on their own.
+_METADATA_MESSAGE_KEYS = {"messageContextInfo", "deviceListMetadata"}
+_PLUMBING_MESSAGE_KEYS = {
+    "senderKeyDistributionMessage",
+    "reactionMessage",
+    "protocolMessage",
+    "pollUpdateMessage",
+    "keepInChatMessage",
+}
+
+
+def _event_from_body(body: dict) -> dict | None:
     json_data = body.get("jsonData", {})
     if isinstance(json_data, str):
         import json
@@ -258,6 +269,31 @@ def normalize_webhook(body: dict) -> IncomingMessage | None:
 
     event = json_data.get("event", {})
     if not event or json_data.get("type") != "Message" and event.get("type") != "Message":
+        return None
+    return event
+
+
+def is_system_message(raw: dict) -> bool:
+    """Return True for WhatsApp plumbing / reaction events that aren't user-visible messages.
+
+    These (sender-key distribution, reactions, protocol/receipt updates) arrive as
+    type "Message" webhooks but carry no displayable content.
+    """
+    event = _event_from_body(raw)
+    if event is None:
+        return False
+    message = event.get("Message") or {}
+    if not isinstance(message, dict):
+        return False
+    significant = set(message.keys()) - _METADATA_MESSAGE_KEYS
+    if not significant:
+        return True
+    return significant <= _PLUMBING_MESSAGE_KEYS
+
+
+def normalize_webhook(body: dict) -> IncomingMessage | None:
+    event = _event_from_body(body)
+    if event is None:
         return None
 
     info = event.get("Info", {})

@@ -22,6 +22,7 @@ async def list_recent_messages(
     query: str | None = None,
     limit: int = 10,
     include_raw: bool = False,
+    include_system: bool = False,
 ):
     if limit <= 0 or limit > 50:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 50")
@@ -44,9 +45,15 @@ async def list_recent_messages(
     identity_maps = await _load_identity_maps(loaded_messages)
 
     matched_count = 0
-    messages = []
+    matched_messages = []
     for stream_id, message in loaded_messages:
         _enrich_message_identity(message, identity_maps)
+        if (
+            not include_system
+            and message.transport == "whatsapp"
+            and whatsapp.is_system_message(message.raw)
+        ):
+            continue
         if transport and message.transport != transport:
             continue
         if sender and not _matches_text(
@@ -67,10 +74,16 @@ async def list_recent_messages(
             continue
 
         matched_count += 1
-        if len(messages) < limit:
-            messages.append(_message_summary(stream_id, message, include_raw))
+        matched_messages.append((stream_id, message))
 
-    return {"matched": matched_count, "messages": messages}
+    matched_messages.sort(key=lambda item: item[1].timestamp, reverse=True)
+    return {
+        "matched": matched_count,
+        "messages": [
+            _message_summary(stream_id, message, include_raw)
+            for stream_id, message in matched_messages[:limit]
+        ],
+    }
 
 
 @router.get("/{message_ref}/attachments")

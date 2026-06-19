@@ -15,6 +15,7 @@ from ..queue import IncomingMessage, MessageQueue
 logger = logging.getLogger(__name__)
 
 _UPLOAD_CHUNK_SIZE = 1024 * 1024
+_RAW_SIGNAL_LOG_LIMIT = 4000
 
 
 async def send(recipient: str, message: str) -> None:
@@ -198,7 +199,7 @@ async def start_signal_consumer(queue: MessageQueue) -> None:
                 except Exception:
                     pass
 
-            await queue.publish(IncomingMessage(
+            message = IncomingMessage(
                 transport="signal",
                 sender=sender,
                 sender_name=sender_name,
@@ -209,14 +210,56 @@ async def start_signal_consumer(queue: MessageQueue) -> None:
                 group_id=group_id,
                 group_name=group_name,
                 raw=raw,
-            ))
+            )
+            age_seconds = int(time.time()) - message.timestamp
+            if age_seconds > 24 * 60 * 60:
+                logger.warning(
+                    "Publishing stale Signal message id=%s age_seconds=%s sender=%s group=%s",
+                    message.message_id,
+                    age_seconds,
+                    sender,
+                    group_id or "",
+                )
+            await queue.publish(message)
+            logger.info(
+                "Published Signal message id=%s sender=%s group=%s",
+                message_id,
+                sender,
+                group_id or "",
+            )
 
     bot = SignalBot(
-        {"signal_service": config.SIGNAL_CLI_URL, "phone_number": config.SIGNAL_PHONE_NUMBER}
+        {
+            "signal_service": config.SIGNAL_CLI_URL,
+            "phone_number": config.SIGNAL_PHONE_NUMBER,
+            "download_attachments": False,
+        }
     )
+    _log_raw_signal_envelopes(bot)
     bot._detect_groups = _safe_detect_groups(bot)  # type: ignore[method-assign]
     bot.register(_QueueCommand())
     await bot._async_post_init()
+
+
+def _log_raw_signal_envelopes(bot) -> None:
+    original_receive = bot._signal.receive
+
+    async def receive_with_logging():
+        async for raw_message in original_receive():
+            logger.warning(
+                "Raw Signal envelope received: %s",
+                _truncate_raw_signal(raw_message),
+            )
+            yield raw_message
+
+    bot._signal.receive = receive_with_logging
+
+
+def _truncate_raw_signal(raw_message: object) -> str:
+    raw = str(raw_message)
+    if len(raw) <= _RAW_SIGNAL_LOG_LIMIT:
+        return raw
+    return f"{raw[:_RAW_SIGNAL_LOG_LIMIT]}...<truncated {len(raw) - _RAW_SIGNAL_LOG_LIMIT} chars>"
 
 
 def _safe_detect_groups(bot):
