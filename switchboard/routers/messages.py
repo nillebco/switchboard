@@ -23,6 +23,7 @@ async def list_recent_messages(
     limit: int = 10,
     include_raw: bool = False,
     include_system: bool = False,
+    include_status: bool = False,
 ):
     if limit <= 0 or limit > 50:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 50")
@@ -48,12 +49,11 @@ async def list_recent_messages(
     matched_messages = []
     for stream_id, message in loaded_messages:
         _enrich_message_identity(message, identity_maps)
-        if (
-            not include_system
-            and message.transport == "whatsapp"
-            and whatsapp.is_system_message(message.raw)
-        ):
-            continue
+        if message.transport == "whatsapp":
+            if not include_system and whatsapp.is_system_message(message.raw):
+                continue
+            if not include_status and whatsapp.is_status_broadcast(message.raw):
+                continue
         if transport and message.transport != transport:
             continue
         if sender and not _matches_text(

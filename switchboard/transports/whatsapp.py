@@ -291,6 +291,15 @@ def is_system_message(raw: dict) -> bool:
     return significant <= _PLUMBING_MESSAGE_KEYS
 
 
+def is_status_broadcast(raw: dict) -> bool:
+    """Return True for WhatsApp Status updates ("stories"), which arrive as Message
+    webhooks on the status@broadcast chat but aren't messages sent to the account."""
+    event = _event_from_body(raw)
+    if event is None:
+        return False
+    return (event.get("Info") or {}).get("Chat") == "status@broadcast"
+
+
 def normalize_webhook(body: dict) -> IncomingMessage | None:
     event = _event_from_body(body)
     if event is None:
