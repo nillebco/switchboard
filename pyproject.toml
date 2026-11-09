@@ -13,7 +13,7 @@ dependencies = [
     "httpx>=0.27",
     "redis[hiredis]>=5.0",
     "pyTelegramBotAPI>=4.14",
-    "signalbot>=0.2",
+    "signalbot>=1.2,<2",  # 2.x removed Command (2026-10); migrate deliberately
     "websockets>=12",
     "python-multipart>=0.0.9",
 ]
