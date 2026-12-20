@@ -1,10 +1,10 @@
-default_provider = "protonpass-personal"
+default_provider = "protonpass-jobs"
 
-[providers.protonpass-personal]
+[providers.protonpass-jobs]
 type = "proton-pass"
-vault = "Personal"
+vault = "jobs"
 
 [secrets]
 # client side (curl examples, agents) and server side (API_KEY) use the same value
-SWITCHBOARD_API_KEY = { value = "pass://Personal/switchboard - API key/note" }
-API_KEY = { value = "pass://Personal/switchboard - API key/note" }
+SWITCHBOARD_API_KEY = { value = "pass://jobs/switchboard api key (notify)/note" }
+API_KEY = { value = "pass://jobs/switchboard api key (notify)/note" }
