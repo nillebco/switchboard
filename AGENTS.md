@@ -18,8 +18,10 @@ And smoke-test the affected endpoint (example: list groups via Signal):
 
 ```bash
 curl -s "http://localhost:8018/api/v1/send/groups?transport=signal" \
-  -H "X-API-Key: ladonna-mobile-qualpiuvento-2024"
+  -H "X-API-Key: $SWITCHBOARD_API_KEY"
 ```
+
+Run it through fnox so the key is resolved from Proton Pass: `fnox exec -- sh -c 'curl ...'` (see `fnox.toml`).
 
 ## Dependency changes
 
