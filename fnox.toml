@@ -1,0 +1,10 @@
+default_provider = "protonpass-personal"
+
+[providers.protonpass-personal]
+type = "proton-pass"
+vault = "Personal"
+
+[secrets]
+# client side (curl examples, agents) and server side (API_KEY) use the same value
+SWITCHBOARD_API_KEY = { value = "pass://Personal/switchboard - API key/note" }
+API_KEY = { value = "pass://Personal/switchboard - API key/note" }

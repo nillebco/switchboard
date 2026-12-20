@@ -135,6 +135,15 @@ Key variables:
 | `NOTIFY_TELEGRAM_CHAT_ID` | Telegram chat ID for `/notify` |
 | `NOTIFY_VIBER_USER_ID` | Viber user ID for `/notify` |
 
+Secrets can be kept out of `.env` and resolved from Proton Pass with
+[fnox](https://github.com/jdx/fnox) (`fnox.toml` only holds names), e.g.
+`fnox exec -- docker compose up -d --build` with `API_KEY: ${API_KEY}` in the compose
+environment. Clients calling the API use `SWITCHBOARD_API_KEY`:
+
+```bash
+fnox exec -- sh -c 'curl -s "http://localhost:8018/api/v1/send/groups?transport=signal" -H "X-API-Key: $SWITCHBOARD_API_KEY"'
+```
+
 ### 2. Run
 
 ```bash
